@@ -67,6 +67,23 @@ if ($rc1 -ne 0 -or $rc2 -ne 0) {
 }
 
 Write-Host "[5/6] 组装..."
+# 裁剪 PyInstaller 冗余：tkinter 只留中英文翻译，删时区/logo/演示数据
+# （PyInstaller 默认把 Tcl/Tk 全语言 msg、tzdata、logo 图片全打进来，几百个文件纯噪音）
+$internal = "$app\_internal"
+if (Test-Path $internal) {
+    $keep = @('en.msg','zh_cn.msg')
+    foreach ($dir in @("$internal\_tcl_data\msgs", "$internal\_tk_data\msgs")) {
+        if (Test-Path $dir) {
+            Get-ChildItem $dir -File | Where-Object { $keep -notcontains $_.Name } |
+                Remove-Item -Force -ErrorAction SilentlyContinue
+        }
+    }
+    Remove-Item "$internal\_tcl_data\tzdata" -Recurse -Force -ErrorAction SilentlyContinue
+    Remove-Item "$internal\_tk_data\images" -Recurse -Force -ErrorAction SilentlyContinue
+    Remove-Item "$internal\_tk_data\demos" -Recurse -Force -ErrorAction SilentlyContinue
+    $left = (Get-ChildItem $internal -Recurse -File).Count
+    Write-Host "      裁剪后 _internal 文件数：$left"
+}
 Copy-Item "$dist\TraceFlagCLI.exe" "$app\TraceFlagCLI.exe" -Force
 Copy-Item "$tmp\tshark" "$app\" -Recurse -Force
 if (Test-Path "$tmp\LICENSE-TSHARK-GPLv2.txt") {

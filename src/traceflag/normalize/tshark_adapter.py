@@ -75,36 +75,70 @@ def check_version(allow_mismatch: bool = False, tshark: str = "tshark") -> str:
     return ver
 
 
+# L2 只需要这 9 个字段（检测器各自跑自己的 tshark 查询，不依赖全量 JSON）。
+# 用 -T fields 替代 -T ek：大包（260MB）从「输出 1322MB / 107s」降到「约 40MB / 8s」。
+_FIELDS = (
+    "frame.number", "frame.protocols", "frame.len", "frame.time_epoch",
+    "ip.src", "ip.dst",
+    "tcp.stream", "tcp.srcport", "tcp.dstport", "udp.srcport", "udp.dstport",
+)
+
+
+def _int_or_zero(v: str) -> int:
+    try:
+        return int(v) if v else 0
+    except ValueError:
+        return 0
+
+
 def iter_packets(path: str, tshark: str = "tshark", warnings: list | None = None) -> Iterator[dict]:
-    """流式读 `tshark -T ek`，逐包 yield 精简事件（不整包驻留内存）。
+    """流式读 `tshark -T fields`，逐包 yield 精简事件（不整包驻留内存）。
 
     stderr 落到临时文件。评审 P0-1：rc!=0 时即使已解析出部分包，也必须上报
     （partial=True 计入 meta + 低置信证据），不能静默用残缺数据出结果。
+
+    性能：早期版本用 `-T ek` 输出全量 JSON（260MB 包 → 1322MB 输出 / 107s），
+    但 L2 只用 9 个字段；改 `-T fields` + `-n` 后同样数据约 8s。
     """
     import tempfile
 
+    cmd = [tshark, "-r", path, "-T", "fields", "-n",
+           "-E", "separator=\t", "-E", "occurrence=f"]
+    for f in _FIELDS:
+        cmd += ["-e", f]
+
     err = tempfile.TemporaryFile(mode="w+", encoding="utf-8", errors="replace")
     proc = subprocess.Popen(
-        [tshark, "-r", path, "-T", "ek"],
-        stdout=subprocess.PIPE, stderr=err,
+        cmd, stdout=subprocess.PIPE, stderr=err,
         encoding="utf-8", errors="replace", bufsize=1,
     )
     assert proc.stdout is not None
     seen = 0
     try:
         for line in proc.stdout:
-            line = line.strip()
-            if not line or not line.startswith("{"):
+            line = line.rstrip("\r\n")
+            if not line:
                 continue
-            try:
-                rec = json.loads(line)
-            except json.JSONDecodeError:
-                continue
-            layers = rec.get("layers")
-            if not layers:
-                continue  # index 行
+            parts = line.split("\t")
+            if len(parts) < len(_FIELDS):
+                parts += [""] * (len(_FIELDS) - len(parts))
+            number, protocols, length, epoch, src, dst, stream, sport, dport, usport, udport = parts[:11]
             seen += 1
-            yield extract(rec, layers)
+            try:
+                ts = float(epoch) if epoch else None
+            except ValueError:
+                ts = None
+            yield {
+                "number": _int_or_zero(number),
+                "ts": ts,
+                "length": _int_or_zero(length),
+                "protocols": protocols,
+                "src": src or None,
+                "dst": dst or None,
+                "stream": stream or None,
+                "sport": sport or usport or None,
+                "dport": dport or udport or None,
+            }
     finally:
         proc.stdout.close()
         rc = proc.wait()
