@@ -300,6 +300,80 @@ def detect_icmp_tunnel(icmp_payloads: list[bytes]) -> tuple[Artifact | None, Evi
     return art, ev
 
 
+_EXFIL_SKIP = {"dnslog", "cn", "com", "net", "org", "local", "localdomain",
+               "lan", "home", "arpa", "invalid", "test", "www", "root"}
+# flag 明文可能出现的字符（排除 ]] .| 这类编码误解垃圾）
+_EXFIL_CHARS = set("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ"
+                   "0123456789_{}-!@#$%^&*()+=.,? /:")
+
+
+def decode_dns_exfil(names: list[str]) -> tuple[str, list[tuple[str, str, str]]]:
+    """DNSlog 外带：把查询名标签里 base64 编码的明文片段拼出来。
+
+    与隧道不同：数据量小、标签短（6~16 字符）、每个标签是一段独立的 base64。
+    真题 dns.pcapng：ZmxhZ3tlNj → flag{e6、YTM3NmUxYz → a376e1c …
+    拼接时相邻重复片段去重（ZmxhZ3 → flag 会被 flag{e6 覆盖掉）。
+    """
+    seen_names: list[str] = []
+    seen: set[str] = set()
+    for n in names:
+        if n not in seen:
+            seen.add(n)
+            seen_names.append(n)
+
+    pieces: list[tuple[str, str, str]] = []
+    for name in seen_names:
+        for label in name.split("."):
+            if len(label) < 6 or label.lower() in _EXFIL_SKIP:
+                continue
+            for enc in ("base64", "base32", "hex"):
+                piece = decode(label, enc)
+                if not piece:
+                    continue
+                txt = piece.decode("utf-8", "ignore")
+                if not txt.strip():
+                    continue
+                printable = sum(1 for ch in txt if ch.isprintable()) / max(1, len(txt))
+                core = txt.strip()
+                allowed = sum(1 for ch in core if ch in _EXFIL_CHARS) / max(1, len(core))
+                if printable >= 0.85 and allowed >= 0.95 and any(ch.isalnum() or ch in "_{}" for ch in core):
+                    pieces.append((label, enc, core))
+                    break
+
+    joined = ""
+    for _label, _enc, txt in pieces:
+        if len(txt) >= 3 and txt in joined:
+            continue  # 重复前缀（如 "flag" 已被 "flag{e6" 覆盖）
+        joined += txt
+    return joined, pieces
+
+
+def detect_dns_exfil(names: list[str]):
+    """DNS 外带判定：标签 base64 片段拼接后出现 flag 形态。"""
+    if len(names) < 6:
+        return None, None
+    joined, pieces = decode_dns_exfil(names)
+    if not joined:
+        return None, None
+    flags = flag_rules.scan_text(joined)
+    if not flags and "flag{" not in joined.lower() and "ctf{" not in joined.lower():
+        return None, None
+    conf = round(min(0.9, 0.55 + 0.05 * min(len(pieces), 20) / 20
+                     + (0.2 if flags else 0)), 2)
+    preview = joined.strip()[:100]
+    art = Artifact(
+        kind="text",
+        label=f"DNS 外带还原（{len(pieces)} 段）：{preview}",
+        sha256="", score=conf,
+    )
+    ev = Evidence(
+        detector="d5_tunnel", confidence=conf, level=level_of(conf),
+        text=(f"DNS 外带：{len(names)} 条查询，{len(pieces)} 段 base64 解码 → {preview}"),
+        tags=["tunnel", "recovery", "dns_exfil"],
+    )
+    return art, ev
+
+
 def detect(ctx: DetectContext) -> DetectResult:
     result = DetectResult()
     # ICMP 隧道分支
@@ -317,6 +391,14 @@ def detect(ctx: DetectContext) -> DetectResult:
     rows = collect(ctx)
     if len(rows) < MIN_QUERIES:
         return result
+
+    # DNS 外带（DNSlog 类）：数据量小、标签短，走独立通道，不受隧道门槛限制
+    all_names = [n for n, _ in rows]
+    exfil_art, exfil_ev = detect_dns_exfil(all_names)
+    if exfil_art:
+        result.artifacts.append(exfil_art)
+    if exfil_ev:
+        result.evidence.append(exfil_ev)
 
     groups: dict[str, list[str]] = defaultdict(list)
     for name, _ in rows:

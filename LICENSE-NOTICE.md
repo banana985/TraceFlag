@@ -1,6 +1,6 @@
 # 许可说明（LICENSE-NOTICE）
 
-**TraceFlag 0.4.3 采用 MIT 许可证**（见 `LICENSE` 全文）。
+**TraceFlag 0.4.4 采用 MIT 许可证**（见 `LICENSE` 全文）。
 
 ## 与 tshark 的分发关系
 
