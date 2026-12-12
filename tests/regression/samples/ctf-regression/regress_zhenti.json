@@ -1,0 +1,72 @@
+[
+ {
+  "file": "aircrack/wpa.cap",
+  "packets": 13,
+  "hypotheses": [
+   [
+    "d3_wifi",
+    0.45
+   ]
+  ],
+  "artifact_kinds": [],
+  "hashes": []
+ },
+ {
+  "file": "aircrack/wpa-psk-linksys.cap",
+  "packets": 587,
+  "hypotheses": [
+   [
+    "d3_wifi",
+    0.45
+   ]
+  ],
+  "artifact_kinds": [],
+  "hashes": []
+ },
+ {
+  "file": "aircrack/wpa2-psk-linksys.cap",
+  "packets": 499,
+  "hypotheses": [
+   [
+    "d3_wifi",
+    0.9
+   ]
+  ],
+  "artifact_kinds": [
+   "hash"
+  ],
+  "hashes": [
+   "hashcat hc22000（EAPOL）：WPA*02*56f98b98da5d55e3be396b43c7eb012a*000b86c2a485*0013ce5598ef*6c69…"
+  ]
+ },
+ {
+  "file": "aircrack/wpa3-psk.pcap",
+  "packets": 24,
+  "hypotheses": [
+   [
+    "d3_wifi",
+    0.95
+   ]
+  ],
+  "artifact_kinds": [
+   "hash"
+  ],
+  "hashes": [
+   "hashcat hc22000（EAPOL）：WPA*02*7fe6b9f3f123b02837a8721c7eea22dd*020000000000*020000000100*5750…"
+  ]
+ },
+ {
+  "file": "dns-tunnel-iodine.pcap",
+  "packets": 438,
+  "hypotheses": [
+   [
+    "d5_tunnel",
+    0.7
+   ]
+  ],
+  "artifact_kinds": [
+   "text"
+  ],
+  "hashes": []
+ }
+]

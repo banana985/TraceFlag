@@ -1,0 +1,9 @@
+{
+  "patterns": [
+    { "name": "flag_braces", "regex": "flag\\{[^}\\r\\n]{1,160}\\}", "confidence": 0.95 },
+    { "name": "ctf_braces", "regex": "CTF\\{[^}\\r\\n]{1,160}\\}", "confidence": 0.9 },
+    { "name": "fctf_braces", "regex": "FCTF\\{[^}\\r\\n]{1,160}\\}", "confidence": 0.9 },
+    { "name": "key_braces", "regex": "key\\{[^}\\r\\n]{1,160}\\}", "confidence": 0.8 },
+    { "name": "flag_dash", "regex": "flag-[0-9a-zA-Z_]{8,64}", "confidence": 0.7 }
+  ]
+}

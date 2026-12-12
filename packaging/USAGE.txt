@@ -1,0 +1,32 @@
+TraceFlag 0.4.0 桌面版（离线可用，免安装）
+========================================
+
+【桌面窗口】双击 TraceFlag.exe → 选 pcap → 开始分析
+  窗口里有：概览 / 题型判定 / 协议分布 / 对象（按可疑度）/ 证据（高·中·需人工确认）/ Flag 候选
+
+【命令行】TraceFlagCLI.exe analyze <pcap> --json
+          TraceFlagCLI.exe self-check
+          TraceFlagCLI.exe gui
+
+五类检测器
+----------
+- D1 通用对象提取：HTTP/FTP/SMB/SMTP 对象、魔数嗅探、$$$ 分块 base64、嵌套 ZIP（弱口令 + 炸弹/穿越防护）
+- D2 USB HID 还原：键盘击键 → 文本；鼠标轨迹 → SVG；缺 report descriptor 时按 boot 协议降级并标注"未验证"，
+  完全看不懂的设备只导出原始 dump，不瞎猜
+- D3 802.11 握手：自解析 pcap/pcapng，四步握手 + PMKID，导出 hashcat hc22000；WPA3-SAE 单独提示
+- D4 SQL 盲注：三档二值化 + 内参对齐 + 双极性判定
+- D5 DNS 隧道：同父域高频子域 + 熵剪枝 + 序号重排 + 逐段解码
+
+说明
+----
+- 自带 tshark 4.4.2（tshark\ 目录），不用另装 Wireshark
+- D2/D3 是自解析抓包，不依赖 tshark 字段（tshark 对这两类字段不全）
+- 全程离线，不联网，不上传任何文件
+
+开源合规
+--------
+- 本工具自身采用 MIT 许可证，许可全文见包内 LICENSE
+- 本包内含 tshark（Wireshark 4.4.2），按 GNU GPL v2 分发，未修改其源码；
+  本工具以独立进程调用 tshark，两者分开分发、互不派生
+- tshark 许可证全文：LICENSE-TSHARK-GPLv2.txt
+- tshark 源码获取：https://www.wireshark.org/download/src/

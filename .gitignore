@@ -1,0 +1,25 @@
+# 编译/缓存产物，永不入库
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+
+# 打包产物
+dist/
+build/
+*.egg-info/
+
+# 运行产物
+*.log
+samples/usb/*.pcap
+!samples/usb/.gitkeep
+# 分析中间产物（hc22000 等由运行生成）
+work/
+*.hc22000
+# 大样本不入库（见 samples-external/README.md）
+samples-external/*.pcap
+samples-external/*.pcapng
+
+# 系统文件
+Thumbs.db
+.DS_Store

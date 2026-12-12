@@ -1,0 +1,31 @@
+name: tests
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install tshark (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y tshark
+      - name: Install dev deps
+        run: python -m pip install -r requirements-dev.txt
+      - name: Run tests
+        # TRACEFLAG_ALLOW_MISMATCH=1：CI 的 tshark 不是随包 4.4.2，允许版本漂移
+        # Windows runner 未装 tshark 时，依赖 L2 的用例会自动 skip，pytest 仍为绿
+        env:
+          TRACEFLAG_ALLOW_MISMATCH: "1"
+        run: python -m pytest tests -q

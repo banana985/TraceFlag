@@ -1,0 +1,197 @@
+{
+  "meta": {
+    "tool": "traceflag",
+    "version": "0.1.0.dev0",
+    "file": "shiro.pcapng",
+    "format": "pcapng",
+    "size_bytes": 24296,
+    "tshark_version": "4.4.2",
+    "wireless": false,
+    "packets": 25,
+    "duration_s": 31.129,
+    "elapsed_s": 1.05,
+    "peak_mem_mb": null,
+    "shard_plan": null
+  },
+  "summary": {
+    "protocols": {
+      "tcp": 11,
+      "dns": 8,
+      "http": 4,
+      "data": 2
+    },
+    "top_streams": {
+      "0": 17
+    },
+    "top_flows": [
+      {
+        "key": "61.139.2.128:8080 -> 61.139.2.1:13618",
+        "packets": 17,
+        "bytes": 22233,
+        "first_ts": 1759384771.868,
+        "last_ts": 1759384802.997
+      },
+      {
+        "key": "61.139.2.128:44466 -> 61.139.2.2:53",
+        "packets": 1,
+        "bytes": 101,
+        "first_ts": 1759384777.021,
+        "last_ts": 1759384777.021
+      },
+      {
+        "key": "61.139.2.128:38219 -> 61.139.2.2:53",
+        "packets": 1,
+        "bytes": 101,
+        "first_ts": 1759384777.021,
+        "last_ts": 1759384777.021
+      },
+      {
+        "key": "61.139.2.128:41945 -> 61.139.2.2:53",
+        "packets": 1,
+        "bytes": 101,
+        "first_ts": 1759384782.027,
+        "last_ts": 1759384782.027
+      },
+      {
+        "key": "61.139.2.128:40203 -> 61.139.2.2:53",
+        "packets": 1,
+        "bytes": 101,
+        "first_ts": 1759384782.028,
+        "last_ts": 1759384782.028
+      },
+      {
+        "key": "61.139.2.128:58864 -> 61.139.2.2:53",
+        "packets": 1,
+        "bytes": 113,
+        "first_ts": 1759384787.032,
+        "last_ts": 1759384787.032
+      },
+      {
+        "key": "61.139.2.128:37537 -> 61.139.2.2:53",
+        "packets": 1,
+        "bytes": 113,
+        "first_ts": 1759384787.032,
+        "last_ts": 1759384787.032
+      },
+      {
+        "key": "61.139.2.128:35663 -> 61.139.2.2:53",
+        "packets": 1,
+        "bytes": 113,
+        "first_ts": 1759384792.038,
+        "last_ts": 1759384792.038
+      },
+      {
+        "key": "61.139.2.128:48108 -> 61.139.2.2:53",
+        "packets": 1,
+        "bytes": 113,
+        "first_ts": 1759384792.047,
+        "last_ts": 1759384792.047
+      }
+    ],
+    "flag_candidates": []
+  },
+  "hypothesis": [
+    {
+      "kind": "objects",
+      "score": 0.65,
+      "evidence": [
+        {
+          "detector": "d1_objects",
+          "confidence": 0.65,
+          "level": "中",
+          "text": "%5c：类型 text, 305 字节, 1 段编码载荷",
+          "packet_refs": []
+        },
+        {
+          "detector": "d1_objects",
+          "confidence": 0.5,
+          "level": "中",
+          "text": "%5c 内 $$$ 分块 base64 解码：bin\\nboot\\ndev\\netc\\nflag\\nhome\\nlib\\nlib64\\nmedia\\nmnt\\nopt\\nproc\\nroot\\nrun\\nsbin\\nshirodemo-",
+          "packet_refs": []
+        },
+        {
+          "detector": "d1_objects",
+          "confidence": 0.45,
+          "level": "需人工确认",
+          "text": "%5c(1)：类型 text, 157 字节, 1 段编码载荷",
+          "packet_refs": []
+        },
+        {
+          "detector": "d1_objects",
+          "confidence": 0.5,
+          "level": "中",
+          "text": "%5c(1) 内 $$$ 分块 base64 解码：root\\n",
+          "packet_refs": []
+        }
+      ]
+    }
+  ],
+  "evidence": [
+    {
+      "detector": "d1_objects",
+      "confidence": 0.65,
+      "level": "中",
+      "text": "%5c：类型 text, 305 字节, 1 段编码载荷",
+      "packet_refs": []
+    },
+    {
+      "detector": "d1_objects",
+      "confidence": 0.5,
+      "level": "中",
+      "text": "%5c 内 $$$ 分块 base64 解码：bin\\nboot\\ndev\\netc\\nflag\\nhome\\nlib\\nlib64\\nmedia\\nmnt\\nopt\\nproc\\nroot\\nrun\\nsbin\\nshirodemo-",
+      "packet_refs": []
+    },
+    {
+      "detector": "d1_objects",
+      "confidence": 0.45,
+      "level": "需人工确认",
+      "text": "%5c(1)：类型 text, 157 字节, 1 段编码载荷",
+      "packet_refs": []
+    },
+    {
+      "detector": "d1_objects",
+      "confidence": 0.5,
+      "level": "中",
+      "text": "%5c(1) 内 $$$ 分块 base64 解码：root\\n",
+      "packet_refs": []
+    }
+  ],
+  "artifact_count": 4,
+  "artifacts": [
+    {
+      "kind": "text",
+      "label": "%5c（305 字节）",
+      "sha256": "60684e1a57bcabeede5ab29581ac63b0bd6a3596edc128b3755bca511ab90463",
+      "path": "%5c",
+      "refs": []
+    },
+    {
+      "kind": "text",
+      "label": "%5c ← $$$ 分块 base64（117 字节）",
+      "sha256": "a78e351614846ab2f238cf8de7827b19102f74360e1a898af347f070e35b4d84",
+      "path": "",
+      "refs": []
+    },
+    {
+      "kind": "text",
+      "label": "%5c(1)（157 字节）",
+      "sha256": "fd8f9f81b016a2cb4f37f769d836f69f8d4ad870053cf7eced959df387898b57",
+      "path": "%5c(1)",
+      "refs": []
+    },
+    {
+      "kind": "text",
+      "label": "%5c(1) ← $$$ 分块 base64（5 字节）",
+      "sha256": "53175bcc0524f37b47062fafdda28e3f8eb91d519ca0a184ca71bbebe72f969a",
+      "path": "",
+      "refs": []
+    }
+  ],
+  "source": {
+    "sample": "shiro.pcapng",
+    "origin": "公开 CTF 样例（Shiro rememberMe 载荷，http/dns/tcp）",
+    "capture_os": "Linux 6.3.0-kali1-amd64",
+    "capture_app": "Dumpcap (Wireshark) 4.0.7",
+    "note": "M0/M1 实测产物，作为 4.4.2 golden 基线；路径已脱敏为纯文件名"
+  }
+}
