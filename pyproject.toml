@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "traceflag"
-version = "0.4.1"
+version = "0.4.2"
 description = "CTF 流量题自动候选排序：拖入 pcap，直接给题型判定 + flag 候选 + 证据链"
 requires-python = ">=3.11"
 dependencies = []  # M0 零依赖：仅用标准库 + 随包 tshark

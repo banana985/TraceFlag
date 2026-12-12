@@ -97,14 +97,86 @@ def split_param(uri: str):
     return path, key
 
 
-TARGET_RE = re.compile(r"substr\(\s*([^,)]+)", re.I)
+def _find_matching(uri: str, start: int) -> int:
+    """从下标 start（指向 '(' 之后）开始，找配对的 ')'。"""
+    depth = 1
+    for j in range(start, len(uri)):
+        ch = uri[j]
+        if ch == "(":
+            depth += 1
+        elif ch == ")":
+            depth -= 1
+            if depth == 0:
+                return j
+    return -1
+
+
+def _split_top_level(inner: str) -> list[str]:
+    """按顶层逗号切参数（忽略嵌套括号里的逗号）。"""
+    parts: list[str] = []
+    depth = 0
+    cur: list[str] = []
+    for ch in inner:
+        if ch == "(":
+            depth += 1
+        elif ch == ")":
+            depth -= 1
+        if ch == "," and depth == 0:
+            parts.append("".join(cur))
+            cur = []
+        else:
+            cur.append(ch)
+    parts.append("".join(cur))
+    return parts
+
+
+_OP_RE = re.compile(r"^([<>=])\s*(?:'([^'])'|(\d+))")
+
+
+def parse_injection(uri: str):
+    """括号平衡解析盲注表达式，返回 (target, pos, op, kind, value, is_ascii) 或 None。
+
+    覆盖真题实际形态（10.pcap）：
+      ascii(substr((select skyflag_is_here2333 from flag limit 0,1),N,1))=M
+    —— 目标里带逗号（limit 0,1），正则 [^,]+ 会截断，必须按括号配对解析。
+    """
+    low = uri.lower()
+    i = low.find("substr(")
+    if i < 0:
+        return None
+    open_paren = i + len("substr")
+    close_paren = _find_matching(uri, open_paren + 1)
+    if close_paren < 0:
+        return None
+    inner = uri[open_paren + 1:close_paren]
+    parts = _split_top_level(inner)
+    if len(parts) != 3:
+        return None
+    target = parts[0].strip()
+    try:
+        pos = int(parts[1].strip())
+    except ValueError:
+        return None
+    if parts[2].strip() != "1":
+        return None
+    is_ascii = low[:i].rstrip().endswith("ascii(")
+    rest = uri[close_paren + 1:].strip()
+    while rest.startswith(")"):
+        rest = rest[1:].strip()
+    m = _OP_RE.match(rest)
+    if not m:
+        return None
+    op = m.group(1)
+    if m.group(2) is not None:
+        return target, pos, op, "char", m.group(2), is_ascii
+    return target, pos, op, "int", int(m.group(3)), is_ascii
 
 
 def substr_target(uri: str) -> str:
     """substr 的探测目标（database()/user()/表名/flag 列）——多目标流量按它分组，
-    否则不同目标的位号会混进同一个还原串（真题 10.pcap 就是这种）。"""
-    m = TARGET_RE.search(uri)
-    return m.group(1).strip() if m else ""
+    不同目标（尤其含逗号的嵌套 select）不能混进同一个还原串。"""
+    info = parse_injection(uri)
+    return info[0] if info else ""
 
 
 def binarize(bodies: list[bytes]) -> tuple[list[bool | None], str, float]:
@@ -139,44 +211,41 @@ def recover(exs: list[Ex], labels: list[bool | None]) -> tuple[str, list[dict], 
     for ex, truth in zip(exs, labels):
         if truth is None:
             continue
-        val = unquote(ex.uri)
-        m = EQ_RE.search(val)
-        if m:
-            pos, ch = int(m.group(1)), m.group(2)
-            if truth:
-                eq[pos][ch] += 1
-            mode = "等值"
+        info = parse_injection(unquote(ex.uri))
+        if not info:
             continue
-        m = ASCII_RE.search(val)
-        if m:
-            pos, op, num = int(m.group(1)), m.group(2), int(m.group(3))
+        _target, pos, op, kind, v, is_ascii = info
+        if kind == "char":
             if op == "=":
-                # ascii(substr(X,N,1))=M：命中即该位是 chr(M)（真题 10.pcap 形态）
                 if truth:
-                    ascii_eq[pos][chr(num)] += 1
-                mode = mode or "ASCII 等值"
+                    eq[pos][v] += 1
+                mode = mode or "等值"
                 continue
+            code = ord(v)
             b = bounds[pos]
             if op == ">":
-                if truth: b["lo"] = max(b["lo"], num + 1)
-                else: b["hi"] = min(b["hi"], num)
+                if truth: b["lo"] = max(b["lo"], code + 1)
+                else: b["hi"] = min(b["hi"], code)
             else:
-                if truth: b["hi"] = min(b["hi"], num - 1)
-                else: b["lo"] = max(b["lo"], num + 1)
-            mode = mode or "ASCII 比较"
-            continue
-        m = GT_RE.search(val)
-        if m:
-            pos, op, ch = int(m.group(1)), m.group(2), m.group(3)
-            b = bounds[pos]
-            o = ord(ch)
-            if op == ">":
-                if truth: b["lo"] = max(b["lo"], o + 1)
-                else: b["hi"] = min(b["hi"], o)
-            else:
-                if truth: b["hi"] = min(b["hi"], o - 1)
-                else: b["lo"] = max(b["lo"], o + 1)
+                if truth: b["hi"] = min(b["hi"], code - 1)
+                else: b["lo"] = max(b["lo"], code + 1)
             mode = mode or "字符比较"
+            continue
+        # 数字比较
+        if is_ascii and op == "=":
+            # ascii(substr(X,N,1))=M：命中即该位是 chr(M)（真题 10.pcap 形态）
+            if truth:
+                ascii_eq[pos][chr(v)] += 1
+            mode = mode or "ASCII 等值"
+            continue
+        b = bounds[pos]
+        if op == ">":
+            if truth: b["lo"] = max(b["lo"], v + 1)
+            else: b["hi"] = min(b["hi"], v)
+        else:
+            if truth: b["hi"] = min(b["hi"], v - 1)
+            else: b["lo"] = max(b["lo"], v + 1)
+        mode = mode or ("ASCII 比较" if is_ascii else "数字比较")
 
     chars: dict[int, str] = {}
     detail = []
