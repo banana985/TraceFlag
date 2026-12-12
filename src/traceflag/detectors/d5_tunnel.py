@@ -18,6 +18,8 @@ ICMP 分支：固定长度高熵分片 → base64/hex/base32 多编码尝试解�
 """
 from __future__ import annotations
 
+
+from .. import subproc
 import base64
 import binascii
 import math
@@ -53,7 +55,7 @@ def shannon(s: str) -> float:
 def collect(ctx: DetectContext) -> list[tuple[str, float]]:
     """返回 [(qname, ts)]，只看查询（response==0）。"""
     try:
-        out = subprocess.run(
+        out = subproc.run(
             [ctx.tshark, "-r", ctx.pcap, "-Y", "dns.flags.response==0",
              "-T", "fields", "-e", "dns.qry.name", "-e", "frame.time_epoch"],
             capture_output=True, encoding="utf-8", errors="replace",
@@ -218,7 +220,7 @@ def _group_quality(names: list[str], bare: bool) -> bool:
 def collect_icmp(ctx: DetectContext) -> list[bytes]:
     """收集 ICMP echo request 载荷（ICMP 隧道分支）。"""
     try:
-        out = subprocess.run(
+        out = subproc.run(
             [ctx.tshark, "-r", ctx.pcap, "-Y", "icmp.type==8",
              "-T", "fields", "-e", "icmp.data"],
             capture_output=True, encoding="utf-8", errors="replace",

@@ -16,6 +16,8 @@ Python 的 hash() 受 PYTHONHASHSEED 影响、跨进程不可复现，
 """
 from __future__ import annotations
 
+
+from .. import subproc
 import os
 import subprocess
 from dataclasses import dataclass
@@ -38,7 +40,7 @@ def should_shard(path: str, threshold: int = SHARD_THRESHOLD_BYTES) -> bool:
 def build_stream_stats(path: str, tshark: str = "tshark") -> dict[str, StreamStat]:
     """返回 {stream_id: StreamStat}（含包号区间与字节数）。"""
     try:
-        out = subprocess.run(
+        out = subproc.run(
             [tshark, "-r", path, "-T", "fields",
              "-e", "tcp.stream", "-e", "frame.number", "-e", "frame.len"],
             capture_output=True, encoding="utf-8", errors="replace",
@@ -106,7 +108,7 @@ def cut(path: str, spans: list[tuple[int, int]], out_dir: str, editcap: str = "e
     base = os.path.splitext(os.path.basename(path))[0]
     for i, (start, end) in enumerate(spans, 1):
         dst = os.path.join(out_dir, f"{base}.part{i:02d}.pcap")
-        subprocess.run([editcap, "-r", path, dst, f"{start}-{end}"], check=False)
+        subproc.run([editcap, "-r", path, dst, f"{start}-{end}"], check=False)
         if os.path.exists(dst):
             outs.append(dst)
     return outs

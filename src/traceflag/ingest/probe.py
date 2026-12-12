@@ -6,6 +6,8 @@
 """
 from __future__ import annotations
 
+
+from .. import subproc
 import subprocess
 
 WIRELESS_TOKENS = ("radiotap", "ppi", "wlan", "wlan_radio", "802.11")
@@ -14,7 +16,7 @@ WIRELESS_TOKENS = ("radiotap", "ppi", "wlan", "wlan_radio", "802.11")
 def probe_wireless(path: str, sample_packets: int = 100, tshark: str = "tshark") -> bool:
     """扫前 N 包的协议链，命中无线协议即返回 True。"""
     try:
-        out = subprocess.run(
+        out = subproc.run(
             [tshark, "-r", path, "-c", str(sample_packets),
              "-T", "fields", "-e", "frame.protocols"],
             capture_output=True, encoding="utf-8", errors="replace",

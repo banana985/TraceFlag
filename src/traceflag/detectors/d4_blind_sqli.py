@@ -18,6 +18,8 @@ M2 支持的注入形态：
 """
 from __future__ import annotations
 
+
+from .. import subproc
 import hashlib
 import re
 import subprocess
@@ -49,7 +51,7 @@ class Ex:
 
 def _run(tshark, path, yfilter, fields):
     try:
-        out = subprocess.run(
+        out = subproc.run(
             [tshark, "-r", path, "-Y", yfilter, "-T", "fields", *sum([["-e", f] for f in fields], [])],
             capture_output=True, encoding="utf-8", errors="replace",
             timeout=600, check=False,

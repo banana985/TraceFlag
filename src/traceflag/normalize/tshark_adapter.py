@@ -11,6 +11,8 @@ ek 输出实测要点（tshark 4.4.2）：
 """
 from __future__ import annotations
 
+
+from .. import subproc
 import json
 import subprocess
 from collections import Counter
@@ -51,7 +53,7 @@ def find_tshark(explicit: str | None = None) -> str:
 
 def tshark_version(tshark: str = "tshark") -> str:
     try:
-        out = subprocess.run(
+        out = subproc.run(
             [tshark, "-v"], capture_output=True, encoding="utf-8", errors="replace",
             timeout=30,
         ).stdout or ""
@@ -108,7 +110,7 @@ def iter_packets(path: str, tshark: str = "tshark", warnings: list | None = None
         cmd += ["-e", f]
 
     err = tempfile.TemporaryFile(mode="w+", encoding="utf-8", errors="replace")
-    proc = subprocess.Popen(
+    proc = subproc.popen(
         cmd, stdout=subprocess.PIPE, stderr=err,
         encoding="utf-8", errors="replace", bufsize=1,
     )

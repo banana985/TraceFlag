@@ -6,6 +6,8 @@
 """
 from __future__ import annotations
 
+
+from .. import subproc
 import os
 import shutil
 import subprocess
@@ -47,7 +49,7 @@ def capinfos(path: str) -> tuple[int | None, float | None]:
     try:
         # 显式 UTF-8：不能依赖系统 locale（中文路径/输出在 GBK 机器上会解码失败，
         # 而 subprocess 的 reader 线程一崩，stdout 直接变成 None）
-        out = subprocess.run(
+        out = subproc.run(
             [exe, "-c", "-u", "-T", path],
             capture_output=True, encoding="utf-8", errors="replace",
             timeout=60, check=False,

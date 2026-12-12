@@ -12,6 +12,8 @@ M1 范围（设计文档 §6.2）：
 """
 from __future__ import annotations
 
+
+from .. import subproc
 import base64
 import binascii
 import hashlib
@@ -201,7 +203,7 @@ def extract_objects(ctx: DetectContext) -> list[ObjectInfo]:
             shutil.rmtree(out_dir, ignore_errors=True)  # 重跑不累积旧对象
         os.makedirs(out_dir, exist_ok=True)
         try:
-            subprocess.run(
+            subproc.run(
                 [ctx.tshark, "-r", ctx.pcap, "--export-objects", f"{proto},{out_dir}"],
                 capture_output=True, timeout=600, check=False,
             )
@@ -252,7 +254,7 @@ def decode_http_payloads(ctx: DetectContext) -> DetectResult:
     """
     result = DetectResult()
     try:
-        out = subprocess.run(
+        out = subproc.run(
             [ctx.tshark, "-r", ctx.pcap, "-Y", "http", "-T", "fields",
              "-e", "http.file_data"],
             capture_output=True, encoding="utf-8", errors="replace",
