@@ -21,6 +21,12 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y tshark
+          # Ubuntu 的 tshark 带 AppArmor profile，默认只允许读特定目录，
+          # 会把仓库里的样本判成 permission denied —— 卸掉 profile
+          sudo apt-get install -y apparmor-utils
+          sudo aa-complain /usr/bin/tshark || true
+          sudo ln -sf /etc/apparmor.d/usr.bin.tshark /etc/apparmor.d/disable/ || true
+          sudo apparmor_parser -R /etc/apparmor.d/usr.bin.tshark 2>/dev/null || true
       - name: Install project
         run: |
           python -m pip install --upgrade pip
