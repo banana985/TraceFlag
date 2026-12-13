@@ -178,17 +178,22 @@ class App(tk.Tk):
         c4 = self._card(body, "对象（按可疑度）", 1, 0)
         self.art_tree = ttk.Treeview(c4, columns=("score", "kind", "label"),
                                      show="headings", height=10)
+        art_hbar = ttk.Scrollbar(c4, orient="horizontal", command=self.art_tree.xview)
+        self.art_tree.configure(xscrollcommand=art_hbar.set)
         for col, txt, w, anchor in (("score", "分数", 60, "center"),
                                     ("kind", "类型", 90, "center"),
                                     ("label", "对象", 520, "w")):
             self.art_tree.heading(col, text=txt)
             self.art_tree.column(col, width=w, anchor=anchor)
+        art_hbar.pack(side="bottom", fill="x")
         self.art_tree.pack(fill="both", expand=True)
 
         # 证据
         c5 = self._card(body, "证据", 1, 1, colspan=2)
         self.ev_tree = ttk.Treeview(c5, columns=("level", "conf", "text"),
                                     show="headings", height=10)
+        ev_hbar = ttk.Scrollbar(c5, orient="horizontal", command=self.ev_tree.xview)
+        self.ev_tree.configure(xscrollcommand=ev_hbar.set)
         for col, txt, w, anchor in (("level", "档位", 70, "center"),
                                     ("conf", "置信度", 70, "center"),
                                     ("text", "说明", 560, "w")):
@@ -197,6 +202,7 @@ class App(tk.Tk):
         self.ev_tree.tag_configure("hi", foreground=GREEN)
         self.ev_tree.tag_configure("mid", foreground=AMBER)
         self.ev_tree.tag_configure("low", foreground=DIM)
+        ev_hbar.pack(side="bottom", fill="x")
         self.ev_tree.pack(fill="both", expand=True)
 
     # ---------- 行为 ----------

@@ -1,4 +1,4 @@
-# TraceFlag v0.4.5 · Release Notes
+# TraceFlag v0.4.6 · Release Notes
 
 ## 这是什么
 
