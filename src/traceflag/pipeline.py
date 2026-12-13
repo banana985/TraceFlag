@@ -11,7 +11,7 @@ from collections import Counter
 
 from . import __version__
 from .aggregate import flag_rules
-from .detectors import d1_objects, d1_cross, d2_usb, d3_wifi, d4_blind_sqli, d5_tunnel
+from .detectors import d1_objects, d1_cross, d2_usb, d3_wifi, d4_blind_sqli, d5_tunnel, d_general
 from .detectors.base import DetectContext, DetectResult
 from .ingest import probe, shard, validate
 from .models import Evidence, Flow, Hypothesis, level_of
@@ -128,6 +128,10 @@ def analyze(path: str, *, allow_mismatch: bool = False, tshark: str = "tshark",
         d5 = d5_tunnel.detect(ctx)
         det.artifacts.extend(d5.artifacts)
         det.evidence.extend(d5.evidence)
+        # 通用兜底：不针对题型，提取所有协议字符串 + 通用解码 + flag 扫描
+        dg = d_general.detect(ctx)
+        det.artifacts.extend(dg.artifacts)
+        det.evidence.extend(dg.evidence)
         # D2 USB HID：链路类型或协议栈里有 usb 才跑（自解析，不依赖 tshark 字段）
         if any(str(p).startswith("usb") for p in protocols) \
                 or d2_usb.linktype_of(path) in d2_usb.USB_LINKTYPES:
