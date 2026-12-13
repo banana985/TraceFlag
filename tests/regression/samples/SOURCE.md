@@ -44,4 +44,9 @@
 
 - 公开真题样本可用于回归，逐条来源与许可如上
 - 未入库的赛事样本（UMDCTF「John's Return」等）请见赛事官方 writeup，仓库不再留档
+## 形态矩阵样本（2026-12-13 入库）
 
+| 文件 | 生成脚本 | 说明 |
+|---|---|---|
+| `samples/matrix/d4_*.pcap`（80 个） | `scripts/mk_matrix.py` | D4 盲注形态矩阵：func×op×quoted×inject×enc×target 组合，合成 MIT |
+| `tests/regression/samples/dns-txt-exfil.pcap` | `scripts/mk_dns_tunnel.py` 衍生 | D5 TXT 记录外带（base64 分段） |

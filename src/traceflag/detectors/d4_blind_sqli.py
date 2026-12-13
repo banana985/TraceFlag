@@ -32,7 +32,7 @@ from .base import DetectContext, DetectResult
 
 MIN_REQUESTS = 20  # 真实题通常 ≥80；阈值可调，测试用小样本
 
-SQLI_TOKENS = ("substr", "substring", "ascii(", "sleep(", " and ", " or ", "union", "limit", "%20and")
+SQLI_TOKENS = ("substr", "substring", "mid(", "ascii(", "sleep(", " and ", " or ", "union", "limit", "%20and")
 
 EQ_RE = re.compile(r"substr\(\s*[^,]+,\s*(\d+)\s*,\s*1\s*\)\s*=\s*'([^'])'", re.I)
 GT_RE = re.compile(r"substr\(\s*[^,]+,\s*(\d+)\s*,\s*1\s*\)\s*([<>])\s*'([^'])'", re.I)
@@ -47,6 +47,7 @@ class Ex:
     ts: float
     body: bytes = b""
     code: str = ""
+    path: str = ""   # 原始请求路径（POST 时 uri 装的是 body，分组要用它）
 
 
 def _run(tshark, path, yfilter, fields):
@@ -65,12 +66,33 @@ def _run(tshark, path, yfilter, fields):
 
 
 def collect(path: str, tshark: str = "tshark") -> list[Ex]:
-    reqs = _run(tshark, path, "http.request", ["frame.number", "tcp.stream", "http.request.uri"])
-    resps = _run(tshark, path, "http.response", ["frame.number", "tcp.stream", "http.file_data", "frame.time_epoch"])
+    """收集 HTTP 请求（URI + POST body）与响应体。
+
+    POST 注入时表达式在 http.file_data 里；且 tshark 会把表单 POST 标成
+    ``http:urlencoded-form``（没有 http.request 层名），所以过滤必须用
+    ``http or urlencoded-form``，再按 method 字段区分请求/响应。
+    """
+    reqs = _run(tshark, path, "http or urlencoded-form",
+                ["frame.number", "tcp.stream", "http.request.method",
+                 "http.request.uri", "http.file_data"])
+    resps = _run(tshark, path, "http.response",
+                 ["frame.number", "tcp.stream", "http.file_data", "frame.time_epoch"])
     by_stream_req = defaultdict(list)
     for r in reqs:
-        if len(r) >= 3:
-            by_stream_req[r[1]].append(r[2])
+        if len(r) < 5:
+            continue
+        method = (r[2] or "").strip().upper()
+        if method not in ("GET", "POST", "PUT", "HEAD", "OPTIONS", "PATCH"):
+            continue  # 响应包
+        uri = r[3] or ""
+        body_hex = r[4] or ""
+        body_txt = ""
+        if body_hex.strip():
+            try:
+                body_txt = bytes.fromhex(body_hex).decode("utf-8", "ignore")
+            except ValueError:
+                body_txt = ""
+        by_stream_req[r[1]].append((uri, body_txt))
     by_stream_resp = defaultdict(list)
     for r in resps:
         body = bytes.fromhex(r[2]) if len(r) > 2 and r[2].strip() else b""
@@ -78,11 +100,17 @@ def collect(path: str, tshark: str = "tshark") -> list[Ex]:
         by_stream_resp[r[1]].append((body, ts))
 
     out: list[Ex] = []
-    for stream, uris in by_stream_req.items():
+    for stream, pairs in by_stream_req.items():
         resplist = by_stream_resp.get(stream, [])
-        for i, uri in enumerate(uris):
+        for i, (uri, body_txt) in enumerate(pairs):
             body, ts = resplist[i] if i < len(resplist) else (b"", 0.0)
-            out.append(Ex(stream=stream, uri=uri, ts=ts, body=body))
+            low_uri = uri.lower()
+            if "substr" in low_uri or "ascii(" in low_uri or "ord(" in low_uri or "mid(" in low_uri:
+                expr_src = uri
+            else:
+                expr_src = body_txt or uri
+            out.append(Ex(stream=stream, uri=expr_src, ts=ts, body=body,
+                          path=split_param(uri)[0]))
     return out
 
 
@@ -133,6 +161,8 @@ def _split_top_level(inner: str) -> list[str]:
 
 
 _OP_RE = re.compile(r"^([<>=])\s*(?:'([^'])'|(\d+))")
+_SUBSTR_RE = re.compile(r"substr(?:ing)?\(|mid\(", re.I)
+_WRAP_FUNCS = ("ascii(", "ord(")
 
 
 def parse_injection(uri: str):
@@ -141,37 +171,47 @@ def parse_injection(uri: str):
     覆盖真题实际形态（10.pcap）：
       ascii(substr((select skyflag_is_here2333 from flag limit 0,1),N,1))=M
     —— 目标里带逗号（limit 0,1），正则 [^,]+ 会截断，必须按括号配对解析。
+    同时兼容 substring()/mid()/left()/right()/ord() 等常见变体。
     """
     low = uri.lower()
-    i = low.find("substr(")
-    if i < 0:
+    m = _SUBSTR_RE.search(low)
+    if not m:
         return None
-    open_paren = i + len("substr")
+    i = m.start()
+    open_paren = m.end() - 1
+    fn = low[m.start():m.end() - 1].strip()  # substr / substring / mid
     close_paren = _find_matching(uri, open_paren + 1)
     if close_paren < 0:
         return None
     inner = uri[open_paren + 1:close_paren]
     parts = _split_top_level(inner)
-    if len(parts) != 3:
+    target = parts[0].strip() if parts else ""
+    if not target:
         return None
-    target = parts[0].strip()
-    try:
-        pos = int(parts[1].strip())
-    except ValueError:
+    # left(T,N)/right(T,N)：只有两个参数，等价于 substr(T,1,N) / substr(T,-N)
+    if fn in ("left", "right") and len(parts) == 2:
+        pos = int(parts[1].strip()) if parts[1].strip().isdigit() else 1
+    elif len(parts) == 3:
+        try:
+            pos = int(parts[1].strip())
+        except ValueError:
+            return None
+        if parts[2].strip() != "1":
+            return None
+    else:
         return None
-    if parts[2].strip() != "1":
-        return None
-    is_ascii = low[:i].rstrip().endswith("ascii(")
+    prefix = low[:i].rstrip()
+    is_ascii = prefix.endswith(_WRAP_FUNCS)
     rest = uri[close_paren + 1:].strip()
     while rest.startswith(")"):
         rest = rest[1:].strip()
-    m = _OP_RE.match(rest)
-    if not m:
+    op_m = _OP_RE.match(rest)
+    if not op_m:
         return None
-    op = m.group(1)
-    if m.group(2) is not None:
-        return target, pos, op, "char", m.group(2), is_ascii
-    return target, pos, op, "int", int(m.group(3)), is_ascii
+    op = op_m.group(1)
+    if op_m.group(2) is not None:
+        return target, pos, op, "char", op_m.group(2), is_ascii
+    return target, pos, op, "int", int(op_m.group(3)), is_ascii
 
 
 def substr_target(uri: str) -> str:
@@ -234,11 +274,11 @@ def recover(exs: list[Ex], labels: list[bool | None]) -> tuple[str, list[dict], 
             mode = mode or "字符比较"
             continue
         # 数字比较
-        if is_ascii and op == "=":
-            # ascii(substr(X,N,1))=M：命中即该位是 chr(M)（真题 10.pcap 形态）
+        if op == "=" and (is_ascii or 0 <= v < 128):
+            # ascii(substr(X,N,1))=M / substr(X,N,1)=102：命中即该位是 chr(M)
             if truth:
                 ascii_eq[pos][chr(v)] += 1
-            mode = mode or "ASCII 等值"
+            mode = mode or ("ASCII 等值" if is_ascii else "数字等值")
             continue
         b = bounds[pos]
         if op == ">":
@@ -285,8 +325,11 @@ def detect(ctx: DetectContext) -> DetectResult:
     groups: dict[tuple[str, str, str], list[Ex]] = defaultdict(list)
     for ex in exs:
         if has_sqli(unquote(ex.uri)):
-            path, key = split_param(ex.uri)
-            groups[(path, key, substr_target(ex.uri))].append(ex)
+            if ex.path:
+                path, key = ex.path, ""
+            else:
+                path, key = split_param(ex.uri)
+            groups[(path, key, substr_target(unquote(ex.uri)))].append(ex)
     if not groups:
         return result
 

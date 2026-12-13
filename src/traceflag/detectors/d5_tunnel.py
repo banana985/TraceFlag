@@ -76,6 +76,53 @@ def collect(ctx: DetectContext) -> list[tuple[str, float]]:
     return rows
 
 
+def collect_txt(ctx: DetectContext) -> list[str]:
+    """收集 DNS TXT 记录内容（response==16）——另一种常见外带载体。
+
+    真题形态：flag 分段 base64/hex 编码后塞进多条 TXT 记录，按到达顺序拼接。
+    """
+    try:
+        out = subproc.run(
+            [ctx.tshark, "-r", ctx.pcap, "-Y", "dns.resp.type==16",
+             "-T", "fields", "-e", "dns.txt"],
+            capture_output=True, encoding="utf-8", errors="replace",
+            timeout=600, check=False,
+        ).stdout or ""
+    except (OSError, subprocess.SubprocessError):
+        return []
+    vals: list[str] = []
+    for line in out.splitlines()[:MAX_QUERIES]:
+        v = line.strip()
+        if v and v not in vals:
+            vals.append(v)
+    return vals
+
+
+def decode_txt_exfil(txts: list[str]) -> tuple[str, list[str]]:
+    """TXT 外带：每条记录一段（明文 / base64 / hex），按序拼接。"""
+    pieces: list[str] = []
+    for t in txts:
+        core = t.strip()
+        if not core:
+            continue
+        piece = None
+        # 先试编码解码（外带数据几乎总是编码的）
+        for enc in ("base64", "base32", "hex"):
+            raw = decode(core, enc)
+            if raw:
+                txt = raw.decode("utf-8", "ignore").strip()
+                if txt and sum(1 for ch in txt if ch.isprintable()) / max(1, len(txt)) >= 0.85:
+                    piece = txt
+                    break
+        if piece is None:
+            # 明文兜底
+            if core and sum(1 for ch in core if ch.isprintable()) / max(1, len(core)) >= 0.95:
+                piece = core
+        if piece:
+            pieces.append(piece)
+    return "".join(pieces), pieces
+
+
 def parent_of(name: str, labels: int = 2) -> str:
     """父域：取末尾 labels 个标签；遇到 ccTLD 二级结构（co.uk / com.br / co.jp）
     自动多取一级，否则 'a.com.br' 会被切成 'com.br' 这种伪父域，把正常流量聚成假组
@@ -387,6 +434,29 @@ def detect(ctx: DetectContext) -> DetectResult:
             result.artifacts.append(art)
         if ev:
             result.evidence.append(ev)
+
+    # TXT 记录外带（response==16）：独立通道，先跑（查询少也能命中）
+    try:
+        txts = collect_txt(ctx)
+    except (OSError, subprocess.SubprocessError):
+        txts = []
+    if txts:
+        joined, pieces = decode_txt_exfil(txts)
+        if joined:
+            flags = flag_rules.scan_text(joined)
+            conf = round(min(0.9, 0.55 + 0.05 * min(len(pieces), 20) / 20
+                             + (0.2 if flags else 0)), 2)
+            preview = joined.strip()[:100]
+            result.artifacts.append(Artifact(
+                kind="text",
+                label=f"DNS TXT 外带还原（{len(pieces)} 段）：{preview}",
+                sha256="", score=conf,
+            ))
+            result.evidence.append(Evidence(
+                detector="d5_tunnel", confidence=conf, level=level_of(conf),
+                text=f"DNS TXT 外带：{len(txts)} 条 TXT 记录，{len(pieces)} 段解码 → {preview}",
+                tags=["tunnel", "recovery", "dns_txt"],
+            ))
 
     rows = collect(ctx)
     if len(rows) < MIN_QUERIES:
